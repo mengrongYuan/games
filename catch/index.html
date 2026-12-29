@@ -65,7 +65,6 @@ h1{font-size:20px;margin:4px 0 2px;color:#ffcf8b;text-shadow:0 2px 0 #6b3d16}
     <button class="btn" onclick="start()">再来一局</button>
   </div>
 </div>
-<div class="tip">电脑：←→ 或鼠标移动　手机：手指滑动　｜　烤盘已加大</div>
 <a class="home" href="../">← 返回游戏大厅</a>
 
 <script>
@@ -183,7 +182,22 @@ document.addEventListener('keydown',function(e){
   if(e.key==='ArrowRight')move(panX+26);
 });
 window.addEventListener('resize',size);
+/* 自动开局：进场即玩，无需点按钮；切后台回来若卡住自动续上 */
+function boot(){size();if(!running)start();}
+function vis(){
+  if(document.hidden){running=false;last=0;return;}
+  if(!running){
+    var ov=document.getElementById('over');
+    if(ov&&ov.style.display==='flex')return;
+    start();
+  }
+  if(!timer){timer=1;last=0;requestAnimationFrame(loop);}
+}
+document.addEventListener('visibilitychange',vis);
+window.addEventListener('pageshow',boot);
+window.addEventListener('focus',boot);
 size();
+start();
 </script>
 </body>
 </html>
