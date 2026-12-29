@@ -48,12 +48,18 @@ function add(){var f=[];for(var i=0;i<N;i++)for(var j=0;j<N;j++)if(!g[i][j])f.pu
 function draw(){bd.innerHTML='';for(var i=0;i<N;i++){var r=document.createElement('div');r.className='row';for(var j=0;j<N;j++){var c=document.createElement('div');c.className='c';var v=g[i][j];if(v){var L=Math.min(v-1,LV.length-1);c.style.background=COLORS[L];c.innerHTML='<span class="e">'+LV[L][0]+'</span><span class="n">'+LV[L][1]+'</span>'}r.appendChild(c)}bd.appendChild(r)}
  document.getElementById('sc').textContent=score}
 function line(row){var a=row.filter(function(x){return x});for(var i=0;i<a.length-1;i++){if(a[i]===a[i+1]){a[i]++;a.splice(i+1,1);score+=Math.pow(2,a[i])*10}}while(a.length<N)a.push(0);return a}
-function rot(m){var r=[];for(var i=0;i<N;i++){r[i]=[];for(var j=0;j<N;j++)r[i][j]=m[N-1-j][i]}return r}
+function rotCW(m){var r=[];for(var i=0;i<N;i++){r[i]=[];for(var j=0;j<N;j++)r[i][j]=m[N-1-j][i]}return r}
+function rotCCW(m){var r=[];for(var i=0;i<N;i++){r[i]=[];for(var j=0;j<N;j++)r[i][j]=m[j][N-1-i]}return r}
+/* 方向显式写死，不再靠旋转次数推导：
+   left = 每行左合并；right = 行反转后左合并再反转
+   up   = 顺时针转1次 → 左合并 → 逆时针转1次
+   down = 逆时针转1次 → 左合并 → 顺时针转1次              */
 function move(d){
  var m=g,old=JSON.stringify(m);
- for(var k=0;k<d;k++)m=rot(m);
- m=m.map(line);
- for(var k2=0;k2<(4-d)%4;k2++)m=rot(m);
+ if(d===0){m=m.map(line)}
+ else if(d===2){m=m.map(function(r){return line(r.slice().reverse()).reverse()})}
+ else if(d===1){m=rotCW(m);m=m.map(line);m=rotCCW(m)}
+ else if(d===3){m=rotCCW(m);m=m.map(line);m=rotCW(m)}
  g=m;
  if(JSON.stringify(g)!==old){add();draw();if(!can())setTimeout(over,300)}
 }
