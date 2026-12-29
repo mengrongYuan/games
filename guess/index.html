@@ -126,5 +126,7 @@ function restart(){
 document.getElementById('lvMax').textContent=MAX;
 next();
 </script>
+<div id="dbg" style="position:fixed;left:6px;bottom:6px;font:11px/1.4 monospace;color:#7fffa0;background:rgba(0,0,0,.6);padding:3px 6px;border-radius:4px;display:none;white-space:pre;z-index:9"></div>
+<script>(function(){if(/[?&]debug\b/.test(location.search)){var d=document.getElementById("dbg");d.style.display="block";var t=0;setInterval(function(){t++;d.textContent="page="+document.title+" alive="+t+"s raf="+(typeof rafId!=="undefined"&&rafId?"Y":"-")+" run="+(typeof running!=="undefined"?running:"-")+" items="+(typeof items!=="undefined"&&items?items.length:"-")},500);}})();</script>
 </body>
 </html>
