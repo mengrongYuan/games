@@ -1,1 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>烧烤消消乐</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:radial-gradient(120% 90% at 50% 0%,#3a2720 0%,#241813 55%,#170f0b 100%);
+  color:#ffe6c7;display:flex;flex-direction:column;align-items:center;
+  min-height:100%;padding:8px 8px 56px;overflow:hidden;
+}
+h1{font-size:20px;margin:4px 0 2px;color:#ffcf8b;text-shadow:0 2px 0 #6b3d16}
+.sub{font-size:12px;color:#c79b6e;margin-bottom:6px}
+.bar{display:flex;gap:12px;font-size:13px;margin-bottom:6px;flex-wrap:wrap;justify-content:center}
+.bar span b{color:#ffb454;font-size:16px}
+#wrap{position:relative;width:100%;max-width:360px;height:62vh;min-height:340px;
+  border-radius:14px;overflow:hidden;background:rgba(0,0,0,.22);
+  box-shadow:inset 0 0 0 2px #6b3d16;}
+#board{position:relative;width:100%;height:100%}
+.cell{position:absolute;width:56px;height:56px;display:flex;align-items:center;justify-content:center;
+  font-size:34px;line-height:1;border-radius:10px;user-select:none;-webkit-user-select:none;
+  transition:transform .12s;will-change:transform;}
+.cell.sel{box-shadow:0 0 0 3px #ffd07a,0 0 10px rgba(255,180,84,.6);transform:scale(1.06)}
+.cell.pop{animation:pop .2s forwards}
+@keyframes pop{to{transform:scale(0);opacity:0}}
+#toast{position:absolute;top:6px;left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:16px;
+  background:rgba(255,247,232,.94);color:#5a2f0c;font-size:12px;font-weight:700;
+  white-space:nowrap;opacity:0;transition:opacity .18s;pointer-events:none;z-index:6;
+  box-shadow:0 2px 8px rgba(0,0,0,.3);}
+#toast.show{opacity:1}
+#toast img{width:20px;height:20px;border-radius:50%;object-fit:cover}
+#toast.big{font-size:14px;padding:6px 14px}
+#tipbar{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;
+  font-size:11px;color:#e8b887;background:rgba(255,180,84,.08);
+  border:1px dashed #d98b3a;border-radius:10px;padding:5px 10px;text-align:center;
+  max-width:92%;line-height:1.5}
+.over{position:absolute;inset:0;background:rgba(20,12,8,.82);display:none;
+  flex-direction:column;align-items:center;justify-content:center;gap:8px;z-index:9}
+.over b{font-size:22px;color:#ffcf8b}
+.over small{font-size:12px;color:#e0b98d}
+.btn{margin-top:4px;padding:7px 18px;border:0;border-radius:18px;font-size:13px;font-weight:700;
+  background:linear-gradient(90deg,#ffd07a,#ff9f43);color:#3a1e05;cursor:pointer;box-shadow:0 3px 0 #b4670d}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 #b4670d}
+.home{position:fixed;left:8px;bottom:34px;font-size:11px;color:#c79b6e;text-decoration:none;opacity:.7}
+</style>
+</head>
+<body>
+<h1>🍢 烧烤消消乐</h1>
+<div class="sub">三个一样的连一起，就烤好啦</div>
+<div class="bar">
+  <span>得分 <b id="score">0</b></span>
+  <span>最高 <b id="best">0</b></span>
+  <span>连烤 <b id="combo">0</b></span>
+</div>
+<div id="wrap">
+  <div id="board"></div>
+  <div id="toast"></div>
+  <div class="over" id="over">
+    <b>烤满啦！</b>
+    <small id="overTxt"></small>
+    <button class="btn" onclick="restart()">再来一局</button>
+  </div>
+</div>
+<div id="tipbar">👋 在微信中打开若加载异常，请点右上角「···」选择「在浏览器打开」，体验更佳</div>
+<a class="home" href="../">← 游戏大厅</a>
 
+<script>
+var FOODS=[
+  {k:'🍢',n:'烤串'},
+  {k:'🍗',n:'鸡腿'},
+  {k:'🍖',n:'排骨'},
+  {k:'🌽',n:'玉米'},
+  {k:'🍆',n:'茄子'},
+  {k:'🦑',n:'鱿鱼'},
+  {k:'🦐',n:'鲜虾'},
+  {k:'🍄',n:'香菇'}
+];
+var COLS=6,ROWS=8,CELL=56;
+var board=[],grid=[],score=0,best=0,combo=0,sel=null,busy=false,over=false;
+var elScore=document.getElementById('score'),
+    elBest=document.getElementById('best'),
+    elCombo=document.getElementById('combo'),
+    elBoard=document.getElementById('board'),
+    elToast=document.getElementById('toast');
+try{best=parseInt(localStorage.getItem('bbqBest')||'0',10);}catch(e){best=0;}
+elBest.textContent=best;
+
+function rnd(n){return Math.floor(Math.random()*n);}
+function key(r,c){return r+','+c;}
+
+function init(){
+  board=[];grid=[];score=0;combo=0;sel=null;busy=false;over=false;
+  elScore.textContent='0';elCombo.textContent='0';
+  document.getElementById('over').style.display='none';
+  elBoard.innerHTML='';
+  for(var r=0;r<ROWS;r++){
+    board[r]=[];grid[r]=[];
+    for(var c=0;c<COLS;c++){
+      board[r][c]=null;grid[r][c]=null;
+      var d=document.createElement('div');
+      d.className='cell';
+      d.style.width=CELL+'px';d.style.height=CELL+'px';
+      elBoard.appendChild(d);
+      grid[r][c]=d;
+      place(r,c,rnd(FOODS.length));
+    }
+  }
+  layout();
+  while(findGroup().length===0)shuffleBoard();
+}
+function place(r,c,fi){
+  var o={r:r,c:c,fi:fi,dead:false};
+  board[r][c]=o;
+  var d=grid[r][c];
+  d.textContent=FOODS[fi].k;
+  d.style.display='flex';
+  d.className='cell';
+  d._o=o;
+}
+function layout(){
+  var W=elBoard.clientWidth,offX=(W-COLS*CELL)/2;
+  var H=elBoard.clientHeight,offY=(H-ROWS*CELL)/2;
+  for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++){
+    var d=grid[r][c];
+    d.style.left=(offX+c*CELL)+'px';
+    d.style.top=(offY+r*CELL)+'px';
+  }
+}
+function shuffleBoard(){
+  for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++)if(board[r][c])board[r][c].fi=rnd(FOODS.length);
+  for(var r2=0;r2<ROWS;r2++)for(var c2=0;c2<COLS;c2++)if(board[r2][c2])place(r2,c2,board[r2][c2].fi);
+}
+function neighbours(o){
+  var res=[];
+  if(o.r>0)res.push(board[o.r-1][o.c]);
+  if(o.r<ROWS-1)res.push(board[o.r+1][o.c]);
+  if(o.c>0)res.push(board[o.r][o.c-1]);
+  if(o.c<COLS-1)res.push(board[o.r][o.c+1]);
+  return res;
+}
+function groupOf(start){
+  if(!start||start.dead)return [];
+  var target=start.fi,seen={},stack=[start],res=[];
+  seen[key(start.r,start.c)]=1;
+  while(stack.length){
+    var o=stack.pop();res.push(o);
+    var ns=neighbours(o);
+    for(var i=0;i<ns.length;i++){
+      var n=ns[i];
+      if(n&&!n.dead&&n.fi===target&&!seen[key(n.r,n.c)]){
+        seen[key(n.r,n.c)]=1;stack.push(n);
+      }
+    }
+  }
+  return res;
+}
+function findGroup(){
+  for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++){
+    var g=groupOf(board[r][c]);
+    if(g.length>=3)return g;
+  }
+  return [];
+}
+function showToast(fi,text,big){
+  var f=FOODS[fi]||FOODS[0];
+  elToast.innerHTML=(text.indexOf('连烤')>=0?'':('<span>'+f.k+'</span>'))+'<span>'+text+'</span>';
+  elToast.className=big?'show big':'show';
+  clearTimeout(elToast._t);
+  elToast._t=setTimeout(function(){elToast.className='';},900);
+}
+function refresh(){
+  var g=findGroup();
+  if(g.length>=3){
+    var fi=board[g[0].r][g[0].c].fi;
+    combo++;
+    if(combo>1)showToast(fi,'连烤 x'+combo,true);
+    g.forEach(function(o){
+      o.dead=true;
+      var d=grid[o.r][o.c];
+      d.classList.add('pop');
+    });
+    setTimeout(function(){
+      g.forEach(function(o){
+        board[o.r][o.c]=null;
+        var d=grid[o.r][o.c];
+        d.style.display='none';d.classList.remove('pop');
+      });
+      score+=g.length*10+(combo-1)*5;
+      elScore.textContent=score;elCombo.textContent=combo;
+      drop();
+    },200);
+    return true;
+  }
+  combo=0;elCombo.textContent='0';
+  return false;
+}
+function drop(){
+  var moved=false;
+  for(var c=0;c<COLS;c++){
+    var write=ROWS-1;
+    for(var r=ROWS-1;r>=0;r--){
+      var o=board[r][c];
+      if(o&&!o.dead){
+        if(write!==r){
+          board[write][c]=o;board[r][c]=null;
+          o.r=write;o.c=c;moved=true;
+        }
+        write--;
+      }
+    }
+    for(var r2=write;r2>=0;r2--){
+      if(board[r2][c]){board[r2][c].dead=true;moved=true;}
+      place(r2,c,rnd(FOODS.length));
+    }
+  }
+  syncPos(function(){
+    if(refresh())return;
+    if(!hasMove()){
+      showToast(0,'无解，重排中…',true);
+      setTimeout(function(){shuffleBoard();if(!hasMove())init();},500);
+    }
+  });
+}
+function syncPos(cb){
+  var n=0;
+  for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++){
+    var o=board[r][c];if(!o)continue;
+    var d=grid[r][c];
+    var t=d.style.top;
+    var offX=(elBoard.clientWidth-COLS*CELL)/2;
+    var offY=(elBoard.clientHeight-ROWS*CELL)/2;
+    var want=(offY+o.r*CELL)+'px';
+    if(t!==want){n++;d.style.top=want;d.style.left=(offX+o.c*CELL)+'px';}
+  }
+  if(n===0&&cb){cb();return;}
+  setTimeout(cb,130);
+}
+function hasMove(){
+  for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++){
+    var o=board[r][c];
+    if(!o)continue;
+    if(c+2<COLS){
+      var a=board[r][c+1],b=board[r][c+2];
+      if(a&&b&&a.fi===o.fi&&b.fi===o.fi)return true;
+    }
+    if(r+2<ROWS){
+      var a2=board[r+1][c],b2=board[r+2][c];
+      if(a2&&b2&&a2.fi===o.fi&&b2.fi===o.fi)return true;
+    }
+  }
+  return false;
+}
+function tap(r,c){
+  if(busy||over)return;
+  var o=board[r][c];
+  if(!o)return;
+  if(sel){
+    if(sel.r===r&&sel.c===c){
+      grid[r][c].classList.remove('sel');sel=null;return;
+    }
+    var a=board[sel.r][sel.c];
+    var nr=Math.abs(sel.r-r),nc=Math.abs(sel.c-c);
+    if(a&&((nr===1&&nc===0)||(nr===0&&nc===1))){
+      var tmp=board[r][c];
+      board[sel.r][sel.c]=tmp;board[r][c]=a;
+      if(tmp){tmp.r=sel.r;tmp.c=sel.c;}
+      a.r=r;a.c=c;
+      grid[sel.r][sel.c].classList.remove('sel');
+      sel=null;busy=true;syncPos(function(){
+        if(refresh()){busy=false;return;}
+        var back=board[r][c],bk=board[sel.r]?board[sel.r][sel.c]:null;
+        var t2=board[r][c];
+        var t3=board[a.r]?board[a.r][a.c]:null;
+        board[a.r][a.c]=board[r][c];board[r][c]=board[sel.r][sel.c];board[sel.r][sel.c]=board[a.r][a.c];
+        var tt=board[r][c];if(tt){tt.r=r;tt.c=c;}
+        var tt2=board[a.r][a.c];if(tt2){tt2.r=a.r;tt2.c=a.c;}
+        var tt3=board[sel.r][sel.c];if(tt3){tt3.r=sel.r;tt3.c=sel.c;}
+        syncPos(function(){busy=false;});
+      });
+      return;
+    }
+    grid[sel.r][sel.c].classList.remove('sel');
+    if(!o){sel=null;return;}
+  }
+  if(o){
+    sel={r:r,c:c};
+    grid[r][c].classList.add('sel');
+    var g=groupOf(o);
+    if(g.length>=3){
+      setTimeout(function(){if(sel&&sel.r===r&&sel.c===c){grid[r][c].classList.remove('sel');sel=null;refresh();}},120);
+    }
+  }
+}
+elBoard.addEventListener('click',function(e){
+  var d=e.target.closest?e.target.closest('.cell'):null;
+  if(!d||!d._o)return;
+  tap(d._o.r,d._o.c);
+});
+function restart(){init();}
+window.addEventListener('resize',layout);
+init();
+</script>
+</body>
+</html>
