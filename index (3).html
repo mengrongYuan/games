@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>🔨 拍偷嘴的</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,"PingFang SC",sans-serif;background:#241d18;color:#ffe6c7;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:10px}
+h1{font-size:19px;margin:6px 0 4px;color:#ffb454}
+.bar{display:flex;gap:14px;font-size:13px;margin-bottom:8px;opacity:.9}
+.bar b{color:#ffd166}
+.tip{font-size:11px;opacity:.55;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;max-width:330px;aspect-ratio:1}
+.hole{background:radial-gradient(ellipse at 50% 60%,#3a2b20 0%,#2b2018 70%);border:2px solid #4a3828;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:44px;position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;cursor:pointer}
+.hole::after{content:"";position:absolute;left:10%;right:10%;bottom:8%;height:26%;background:#160f0a;border-radius:50%}
+.hole .m{position:relative;z-index:2;transform:translateY(60px);transition:transform .12s}
+.hole.up .m{transform:translateY(6px)}
+.hole.bad .m{transform:translateY(6px)}
+.pop{position:absolute;z-index:5;font-size:16px;font-weight:bold;color:#ffd166;pointer-events:none;animation:fly .6s forwards}
+@keyframes fly{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-30px)}}
+.over{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;z-index:9}
+.over.on{display:flex}
+.over div{font-size:22px;color:#ffb454}
+button{padding:9px 24px;border:0;border-radius:20px;background:#ff9f43;color:#23170c;font-size:15px;font-weight:bold}
+.back{margin-top:12px;font-size:12px;opacity:.5;color:#ffe6c7;text-decoration:none}
+</style>
+</head>
+<body>
+<h1>🔨 拍偷嘴的</h1>
+<div class="bar">得分 <b id="sc">0</b>　漏掉 <b id="ms">0</b>/5　最佳 <b id="best">0</b></div>
+<div class="tip">老鼠和蟑螂来偷串了，冒头就拍！别拍到烤串</div>
+<div class="grid" id="grid"></div>
+<div class="over" id="over">
+  <div>时间到！</div>
+  <div style="font-size:16px;color:#ffe6c7">得 <span id="fsc">0</span> 分</div>
+  <button onclick="start()">再来一局</button>
+</div>
+<a class="back" href="../">← 返回游戏大厅</a>
+<script>
+var MOLE=['🐭','🐀','🪳'],GOOD=['🍢','🍗','🌽','🍤'];
+var holes=[],timer=null,spawn=null,score=0,miss=0,run=false,left=30;
+var best=+(localStorage.getItem('hammerBest')||0);
+document.getElementById('best').textContent=best;
+var g=document.getElementById('grid');
+for(var i=0;i<9;i++){
+  var h=document.createElement('div');h.className='hole';h.dataset.i=i;
+  h.innerHTML='<span class="m">🐭</span>';
+  h.addEventListener('pointerdown',function(e){e.preventDefault();hit(this)});
+  g.appendChild(h);holes.push({el:h,up:false,good:false,t:0});
+}
+function rnd(a){return a[Math.floor(Math.random()*a.length)]}
+function pop(){
+  var free=holes.filter(function(o){return !o.up});
+  if(!free.length)return;
+  var o=rnd(free);o.good=Math.random()<0.18;
+  o.el.querySelector('.m').textContent=o.good?rnd(GOOD):rnd(MOLE);
+  o.el.className='hole up';o.up=true;o.t=setTimeout(function(){down(o,true)},900+Math.random()*600);
+}
+function down(o,ismiss){
+  clearTimeout(o.t);o.up=false;o.el.className='hole';
+  if(ismiss&&!o.good){miss++;document.getElementById('ms').textContent=miss;if(miss>=5)over()}
+}
+function hit(el){
+  if(!run)return;
+  var o=holes[+el.dataset.i];if(!o.up)return;
+  var p=document.createElement('div');p.className='pop';p.textContent=o.good?'-1':'+1';
+  p.style.left='50%';p.style.top='40%';el.appendChild(p);setTimeout(function(){p.remove()},600);
+  if(o.good){score=Math.max(0,score-1)}else{score+=1}
+  document.getElementById('sc').textContent=score;down(o,false);
+}
+function start(){
+  score=0;miss=0;left=30;run=true;
+  document.getElementById('sc').textContent=0;document.getElementById('ms').textContent=0;
+  document.getElementById('over').classList.remove('on');
+  holes.forEach(function(o){down(o,false)});
+  clearInterval(timer);clearInterval(spawn);
+  spawn=setInterval(function(){if(Math.random()<0.8)pop()},620);
+  timer=setInterval(function(){left--;if(left<=0)over()},1000);
+}
+function over(){
+  run=false;clearInterval(timer);clearInterval(spawn);holes.forEach(function(o){down(o,false)});
+  if(score>best){best=score;localStorage.setItem('hammerBest',best);document.getElementById('best').textContent=best}
+  document.getElementById('fsc').textContent=score;
+  document.getElementById('over').classList.add('on');
+}
+start();
+</script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>猜猜烤的啥</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;min-height:100vh;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:radial-gradient(120% 80% at 50% 0%,#3a2418 0%,#1f1b18 60%,#161311 100%);color:#ffe6c7;
+    display:flex;flex-direction:column;align-items:center;padding:16px 12px 30px}
+  h1{font-size:20px;margin:4px 0 2px}
+  .sub{font-size:11px;opacity:.55;margin-bottom:10px}
+  .stage{width:170px;height:170px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:92px;line-height:1;background:radial-gradient(circle at 50% 35%,#4a3020,#241812);
+    border:2px solid rgba(255,180,84,.4);box-shadow:0 8px 20px rgba(0,0,0,.4);overflow:hidden;
+    cursor:pointer;position:relative}
+  .stage .emo{filter:brightness(0) contrast(200%) blur(1px);transition:filter .2s}
+  .stage.show .emo{filter:none}
+  .stage .peek{position:absolute;bottom:6px;font-size:10px;opacity:.4;letter-spacing:1px}
+  .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:340px;width:100%;margin-top:14px}
+  .opt{padding:12px 6px;border-radius:12px;font-size:15px;text-align:center;cursor:pointer;
+    background:rgba(255,180,84,.12);border:1px solid rgba(255,180,84,.35);transition:transform .1s}
+  .opt:active{transform:scale(.95)}
+  .opt.right{background:rgba(90,200,120,.25);border-color:#7ee2a0}
+  .opt.wrong{background:rgba(230,90,70,.25);border-color:#f08a76}
+  .info{margin-top:12px;font-size:13px;min-height:20px;opacity:.85;text-align:center}
+  .score{font-size:12px;opacity:.6;margin-top:6px}
+  .bar{width:100%;max-width:340px;height:5px;border-radius:4px;background:rgba(255,255,255,.08);margin-top:10px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffb454,#ff8c3b);transition:width .3s}
+  .btn{margin-top:12px;background:rgba(255,180,84,.16);border:1px solid rgba(255,180,84,.4);
+    color:#ffe6c7;border-radius:8px;padding:7px 16px;font-size:13px;cursor:pointer}
+  .tip{margin-top:14px;font-size:11px;opacity:.45;text-align:center;line-height:1.7}
+  .done{font-size:12px;color:#ffd98a;margin-top:8px;min-height:16px;text-align:center}
+</style>
+</head>
+<body>
+  <h1>🎯 猜猜烤的啥</h1>
+  <div class="sub">看剪影，猜食材 · 点剪影可偷看</div>
+  <div class="stage" id="stage"><span class="emo" id="emo">🍢</span><span class="peek">点一下偷看</span></div>
+  <div class="opts" id="opts"></div>
+  <div class="info" id="info">—</div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="score">第 <span id="lv">1</span>/<span id="lvMax">10</span> 关 · 答对 <span id="ok">0</span></div>
+  <div class="done" id="doneList"></div>
+  <button class="btn" onclick="restart()">重新开始</button>
+  <div class="tip">👋 在微信中打开若加载异常，请点右上角「···」选择「在浏览器打开」</div>
+<script>
+/* 题库：24 种烤物，每局 10 关不重复（名字唯一，避免重复题） */
+var POOL=[
+  {e:'🍢',n:'烤串'},{e:'🍗',n:'鸡腿'},{e:'🍖',n:'排骨'},{e:'🌽',n:'玉米'},
+  {e:'🍆',n:'茄子'},{e:'🦑',n:'鱿鱼'},{e:'🍤',n:'大虾'},{e:'🍄',n:'香菇'},
+  {e:'🥩',n:'牛肉'},{e:'🥓',n:'培根'},{e:'🍔',n:'汉堡'},{e:'🌭',n:'热狗'},
+  {e:'🥞',n:'年糕'},{e:'🥔',n:'土豆'},{e:'🍠',n:'红薯'},{e:'🧅',n:'洋葱'},
+  {e:'🫑',n:'青椒'},{e:'🍅',n:'番茄'},{e:'🥚',n:'鸡蛋'},{e:'🧈',n:'黄油'},
+  {e:'🦐',n:'虾'},{e:'🐟',n:'烤鱼'},{e:'🦪',n:'生蚝'},{e:'🌰',n:'板栗'}
+];
+var MAX=10;
+var lv=1,ok=0,cur=null,lock=false,queue=[],history=[];
+
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
+
+/* 抽题：本局内不重复，题库抽完才允许循环 */
+function draw(){
+  if(queue.length===0){
+    queue=shuffle(POOL.slice());
+  }
+  return queue.pop();
+}
+
+function next(){
+  if(lv>MAX){
+    document.getElementById('info').textContent='🔥 全烤完啦，答对 '+ok+' 关！';
+    document.getElementById('opts').innerHTML='';
+    document.getElementById('prog').style.width='100%';
+    document.getElementById('doneList').textContent='本局出过：'+history.map(function(p){return p.e+p.n}).join(' ');
+    return;
+  }
+  lock=false;
+  cur=draw();
+  history.push(cur);
+  document.getElementById('emo').textContent=cur.e;
+  document.getElementById('stage').classList.remove('show');
+  document.getElementById('lv').textContent=lv;
+  document.getElementById('info').textContent='这是啥？';
+  document.getElementById('prog').style.width=((lv-1)/MAX*100)+'%';
+  /* 三个干扰项：名字与答案不同（题库 n 唯一，故天然互不重复） */
+  var other=shuffle(POOL.filter(function(p){return p.n!==cur.n})).slice(0,3);
+  var list=shuffle(other.concat([cur]));
+  var box=document.getElementById('opts');box.innerHTML='';
+  list.forEach(function(p){
+    var d=document.createElement('div');d.className='opt';d.textContent=p.n;
+    d.onclick=function(){pick(d,p.n)};box.appendChild(d);
+  });
+}
+
+function pick(el,name){
+  if(lock)return;lock=true;
+  var stage=document.getElementById('stage');
+  stage.classList.add('show');
+  if(name===cur.n){
+    el.classList.add('right');ok++;
+    document.getElementById('info').textContent='✅ 答对啦，是'+cur.n;
+    document.getElementById('ok').textContent=ok;
+  }else{
+    el.classList.add('wrong');
+    document.getElementById('info').textContent='❌ 是'+cur.n+'哦';
+    var ops=document.getElementById('opts').children;
+    for(var i=0;i<ops.length;i++)if(ops[i].textContent===cur.n)ops[i].classList.add('right');
+  }
+  setTimeout(function(){lv++;next()},1100);
+}
+
+/* 点剪影偷看原形（不判对错，纯提示） */
+document.getElementById('stage').addEventListener('click',function(){
+  if(!lock)this.classList.toggle('show');
+});
+
+function restart(){
+  lv=1;ok=0;queue=[];history=[];
+  document.getElementById('ok').textContent='0';
+  document.getElementById('doneList').textContent='';
+  document.getElementById('lvMax').textContent=MAX;
+  next();
+}
+document.getElementById('lvMax').textContent=MAX;
+next();
+</script>
+</body>
+</html>

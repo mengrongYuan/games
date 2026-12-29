@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>🍢 烧烤2048</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,"PingFang SC",sans-serif;background:#241d18;color:#ffe6c7;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:10px}
+h1{font-size:19px;margin:6px 0 4px;color:#ffb454}
+.bar{display:flex;gap:14px;font-size:13px;margin-bottom:8px;opacity:.9}
+.bar b{color:#ffd166}
+.tip{font-size:11px;opacity:.55;margin-bottom:8px;text-align:center}
+.board{width:100%;max-width:330px;aspect-ratio:1;background:#3a2b20;border-radius:12px;padding:6px;position:relative;touch-action:none}
+.row{display:flex;gap:6px;margin-bottom:6px}.row:last-child{margin-bottom:0}
+.c{flex:1;aspect-ratio:1;border-radius:9px;background:#4a3828;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;transition:background .15s}
+.c .e{font-size:26px;line-height:1}
+.c .n{font-size:10px;opacity:.8;margin-top:2px}
+.over{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;z-index:9}
+.over.on{display:flex}
+.over div{font-size:22px;color:#ffb454}
+button{padding:9px 24px;border:0;border-radius:20px;background:#ff9f43;color:#23170c;font-size:15px;font-weight:bold}
+.btns{display:flex;gap:8px;margin:10px 0}
+.btns button{padding:6px 14px;font-size:13px;background:#4a3828;color:#ffe6c7}
+.back{margin-top:10px;font-size:12px;opacity:.5;color:#ffe6c7;text-decoration:none}
+</style>
+</head>
+<body>
+<h1>🍢 烧烤2048</h1>
+<div class="bar">得分 <b id="sc">0</b>　最高 <b id="best">0</b></div>
+<div class="tip">相同食材合成更高级：串→鸡腿→玉米→虾→茄子→鱿鱼→排骨→烤鱼→大餐</div>
+<div class="board" id="bd"></div>
+<div class="btns"><button onclick="key('ArrowUp')">↑</button><button onclick="key('ArrowDown')">↓</button><button onclick="key('ArrowLeft')">←</button><button onclick="key('ArrowRight')">→</button></div>
+<div class="over" id="over">
+  <div>烤不动啦！</div>
+  <div style="font-size:16px;color:#ffe6c7">得 <span id="fsc">0</span> 分</div>
+  <button onclick="restart()">再来一局</button>
+</div>
+<a class="back" href="../">← 返回游戏大厅</a>
+<script>
+var LV=[['🍢','串'],['🍗','鸡腿'],['🌽','玉米'],['🍤','虾'],['🍆','茄子'],['🦑','鱿鱼'],['🍖','排骨'],['🐟','烤鱼'],['🍱','大餐']];
+var COLORS=['#5a4433','#6b4a2a','#7a5a2a','#8a6320','#8a5320','#7a3f22','#6b3320','#5c2f2a','#4a3a1a'];
+var N=4,g=[],score=0,best=+(localStorage.getItem('m2048Best')||0);
+document.getElementById('best').textContent=best;
+var bd=document.getElementById('bd');
+function init(){g=[];for(var i=0;i<N;i++){g[i]=[];for(var j=0;j<N;j++)g[i][j]=0}add();add();draw()}
+function add(){var f=[];for(var i=0;i<N;i++)for(var j=0;j<N;j++)if(!g[i][j])f.push([i,j]);if(!f.length)return;var p=f[Math.random()*f.length|0];g[p[0]][p[1]]=Math.random()<0.9?1:2}
+function draw(){bd.innerHTML='';for(var i=0;i<N;i++){var r=document.createElement('div');r.className='row';for(var j=0;j<N;j++){var c=document.createElement('div');c.className='c';var v=g[i][j];if(v){var L=Math.min(v-1,LV.length-1);c.style.background=COLORS[L];c.innerHTML='<span class="e">'+LV[L][0]+'</span><span class="n">'+LV[L][1]+'</span>'}r.appendChild(c)}bd.appendChild(r)}
+ document.getElementById('sc').textContent=score}
+function line(row){var a=row.filter(function(x){return x});for(var i=0;i<a.length-1;i++){if(a[i]===a[i+1]){a[i]++;a.splice(i+1,1);score+=Math.pow(2,a[i])*10}}while(a.length<N)a.push(0);return a}
+function rot(m){var r=[];for(var i=0;i<N;i++){r[i]=[];for(var j=0;j<N;j++)r[i][j]=m[N-1-j][i]}return r}
+function move(d){
+ var m=g,old=JSON.stringify(m);
+ for(var k=0;k<d;k++)m=rot(m);
+ m=m.map(line);
+ for(var k2=0;k2<(4-d)%4;k2++)m=rot(m);
+ g=m;
+ if(JSON.stringify(g)!==old){add();draw();if(!can())setTimeout(over,300)}
+}
+function can(){for(var i=0;i<N;i++)for(var j=0;j<N;j++){if(!g[i][j])return true;if(j<N-1&&g[i][j]===g[i][j+1])return true;if(i<N-1&&g[i][j]===g[i+1][j])return true}return false}
+function over(){if(score>best){best=score;localStorage.setItem('m2048Best',best);document.getElementById('best').textContent=best}document.getElementById('fsc').textContent=score;document.getElementById('over').classList.add('on')}
+function restart(){document.getElementById('over').classList.remove('on');score=0;init()}
+function key(d){var map={ArrowLeft:0,ArrowUp:1,ArrowRight:2,ArrowDown:3};if(map[d]!==undefined)move(map[d])}
+document.addEventListener('keydown',function(e){if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].indexOf(e.key)>=0){e.preventDefault();key(e.key)}});
+var sx=0,sy=0;
+bd.addEventListener('touchstart',function(e){sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+bd.addEventListener('touchend',function(e){var dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)<20&&Math.abs(dy)<20)return;if(Math.abs(dx)>Math.abs(dy))move(dx>0?2:0);else move(dy>0?3:1)},{passive:true});
+init();
+</script>
+</body>
+</html>
