@@ -24,6 +24,7 @@ h1{font-size:20px;margin:4px 0 2px;color:#ffcf8b;text-shadow:0 2px 0 #6b3d16}
 .cell{position:absolute;width:56px;height:56px;display:flex;align-items:center;justify-content:center;
   font-size:34px;line-height:1;border-radius:10px;user-select:none;-webkit-user-select:none;
   transition:transform .12s;will-change:transform;}
+  .cell.mv{transition:top .15s ease-in,left .15s ease-in;}
 .cell.sel{box-shadow:0 0 0 3px #ffd07a,0 0 10px rgba(255,180,84,.6);transform:scale(1.06)}
 .cell.pop{animation:pop .2s forwards}
 @keyframes pop{to{transform:scale(0);opacity:0}}
@@ -80,24 +81,45 @@ var FOODS=[
   {k:'🦐',n:'鲜虾'},
   {k:'🍄',n:'香菇'}
 ];
-var COLS=6,ROWS=8,CELL=56;
-var board=[],grid=[],score=0,best=0,combo=0,sel=null,busy=false,over=false;
+var COLS=6,ROWS=8;
+var board=[],grid=[],score=0,best=0,combo=0,sel=null,over=false;
+var CELL=56,OFFX=0,OFFY=0;
+/* ==== 节奏参数（一处可调）==== */
+var T_POP=170;    /* 消除动画 */
+var T_FALL=150;   /* 掉落滑动 */
+var T_GAP=60;     /* 每轮之间的间隔 */
+var ANIM_STEP=16; /* 动画步长 ms */
 var elScore=document.getElementById('score'),
     elBest=document.getElementById('best'),
     elCombo=document.getElementById('combo'),
     elBoard=document.getElementById('board'),
-    elToast=document.getElementById('toast');
+    elToast=document.getElementById('toast'),
+    elWrap=document.getElementById('wrap');
 try{best=parseInt(localStorage.getItem('bbqBest')||'0',10);}catch(e){best=0;}
 elBest.textContent=best;
 
 function rnd(n){return Math.floor(Math.random()*n);}
 function key(r,c){return r+','+c;}
+function sleep(ms){return new Promise(function(res){setTimeout(res,ms);});}
+
+/* ==== 串行队列：所有自动消除排成一条链，任何时候只跑一个 ==== */
+var qChain=Promise.resolve();
+var qLen=0;
+function enqueue(fn){
+  qLen++;
+  qChain=qChain.then(fn).catch(function(e){if(window.console)console.log(e);})
+                  .then(function(){qLen--;});
+  return qChain;
+}
+function busy(){return qLen>0;}
 
 function init(){
-  board=[];grid=[];score=0;combo=0;sel=null;busy=false;over=false;
+  board=[];grid=[];score=0;combo=0;sel=null;over=false;qLen=0;
+  qChain=Promise.resolve();
   elScore.textContent='0';elCombo.textContent='0';
   document.getElementById('over').style.display='none';
   elBoard.innerHTML='';
+  calcCell();
   for(var r=0;r<ROWS;r++){
     board[r]=[];grid[r]=[];
     for(var c=0;c<COLS;c++){
@@ -105,13 +127,23 @@ function init(){
       var d=document.createElement('div');
       d.className='cell';
       d.style.width=CELL+'px';d.style.height=CELL+'px';
+      d.style.fontSize=Math.round(CELL*0.6)+'px';
       elBoard.appendChild(d);
       grid[r][c]=d;
       place(r,c,rnd(FOODS.length));
     }
   }
   layout();
-  while(findGroup().length>0)shuffleBoard();
+  var guard=0;
+  while(findGroup().length>0&&guard++<60)shuffleBoard();
+}
+function calcCell(){
+  var W=elWrap.clientWidth||360;
+  var H=elWrap.clientHeight||360;
+  var c=Math.floor((W-8)/COLS);
+  var ch=Math.floor((H-8)/ROWS);
+  if(ch<c)c=ch;
+  CELL=Math.max(34,Math.min(60,c));
 }
 function place(r,c,fi){
   var o={r:r,c:c,fi:fi,dead:false};
@@ -121,14 +153,27 @@ function place(r,c,fi){
   d.style.display='flex';
   d.className='cell';
   d._o=o;
+  put(o,d,false);
+}
+function put(o,d,anim){
+  d.style.left=(OFFX+o.c*CELL)+'px';
+  if(anim){d.classList.add('mv');}
+  else{d.classList.remove('mv');}
+  d.style.top=(OFFY+o.r*CELL)+'px';
 }
 function layout(){
-  var W=elBoard.clientWidth,offX=(W-COLS*CELL)/2;
-  var H=elBoard.clientHeight,offY=(H-ROWS*CELL)/2;
+  calcCell();
+  var W=elBoard.clientWidth,H=elBoard.clientHeight;
+  OFFX=Math.max(0,(W-COLS*CELL)/2);
+  OFFY=Math.max(0,(H-ROWS*CELL)/2);
   for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++){
     var d=grid[r][c];
-    d.style.left=(offX+c*CELL)+'px';
-    d.style.top=(offY+r*CELL)+'px';
+    if(!d)continue;
+    d.style.width=CELL+'px';d.style.height=CELL+'px';
+    d.style.fontSize=Math.round(CELL*0.6)+'px';
+    var o=board[r]&&board[r][c];
+    if(o)put(o,d,false);
+    else{d.style.left=(OFFX+c*CELL)+'px';d.style.top=(OFFY+r*CELL)+'px';}
   }
 }
 function shuffleBoard(){
@@ -173,73 +218,71 @@ function showToast(fi,text,big){
   clearTimeout(elToast._t);
   elToast._t=setTimeout(function(){elToast.className='';},900);
 }
-function refresh(auto){
-  var g=findGroup();
-  if(g.length>=3){
+
+/* ==== 一轮：消除 -> 掉落 -> 再查（全部串行，不递归）==== */
+async function resolveBoard(firstAuto){
+  var round=0;
+  while(round++<40){
+    if(over)return;
+    var g=findGroup();
+    if(g.length<3)break;
     var fi=board[g[0].r][g[0].c].fi;
-    /* 只有玩家主动交换造成的消除才算连烤；掉落引起的自动连锁不再叠 combo */
-    if(auto)combo=1;else combo++;
+    combo=(round===1&&firstAuto)?1:(combo+1);
     if(combo>1)showToast(fi,'连烤 x'+combo,true);
     g.forEach(function(o){
       o.dead=true;
-      var d=grid[o.r][o.c];
-      d.classList.add('pop');
+      grid[o.r][o.c].classList.add('pop');
     });
-    setTimeout(function(){
-      g.forEach(function(o){
-        board[o.r][o.c]=null;
-        var d=grid[o.r][o.c];
-        d.style.display='none';d.classList.remove('pop');
-      });
-      score+=g.length*10+(combo-1)*5;
-      elScore.textContent=score;elCombo.textContent=combo;
-      drop();
-    },200);
-    return true;
+    score+=g.length*10+(combo-1)*5;
+    elScore.textContent=score;elCombo.textContent=combo;
+    await sleep(T_POP);
+    g.forEach(function(o){
+      var d=grid[o.r][o.c];
+      board[o.r][o.c]=null;
+      d.style.display='none';d.classList.remove('pop');
+    });
+    await fall();
+    await sleep(T_GAP);
   }
   combo=0;elCombo.textContent='0';
-  return false;
+  if(!over&&!hasMove()){
+    showToast(0,'无解，重排中…',true);
+    await sleep(420);
+    if(over)return;
+    shuffleBoard();
+    var guard=0;
+    while(findGroup().length>0&&guard++<60)shuffleBoard();
+    if(!hasMove())init();
+  }
 }
-function drop(){
-  var moved=false;
-  for(var c=0;c<COLS;c++){
+/* 掉落：算好终点 -> 加过渡 -> 一次性落位，不再靠 setTimeout 递归 */
+async function fall(){
+  var c,r;
+  for(c=0;c<COLS;c++){
     var write=ROWS-1;
-    for(var r=ROWS-1;r>=0;r--){
+    for(r=ROWS-1;r>=0;r--){
       var o=board[r][c];
       if(o&&!o.dead){
         if(write!==r){
           board[write][c]=o;board[r][c]=null;
-          o.r=write;o.c=c;moved=true;
+          o.r=write;o.c=c;
         }
         write--;
       }
     }
-    for(var r2=write;r2>=0;r2--){
-      if(board[r2][c]){board[r2][c].dead=true;moved=true;}
+    for(r2=write;r2>=0;r2--){
+      if(board[r2][c])board[r2][c].dead=true;
       place(r2,c,rnd(FOODS.length));
     }
   }
-  syncPos(function(){
-    if(refresh(true))return;
-    if(!hasMove()){
-      showToast(0,'无解，重排中…',true);
-      setTimeout(function(){shuffleBoard();if(!hasMove())init();},500);
-    }
-  });
-}
-function syncPos(cb){
-  var n=0;
-  for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++){
-    var o=board[r][c];if(!o)continue;
-    var d=grid[r][c];
-    var t=d.style.top;
-    var offX=(elBoard.clientWidth-COLS*CELL)/2;
-    var offY=(elBoard.clientHeight-ROWS*CELL)/2;
-    var want=(offY+o.r*CELL)+'px';
-    if(t!==want){n++;d.style.top=want;d.style.left=(offX+o.c*CELL)+'px';}
+  var list=[];
+  for(r=0;r<ROWS;r++)for(c=0;c<COLS;c++){
+    var oo=board[r][c];
+    if(oo)list.push([oo,grid[r][c]]);
   }
-  if(n===0&&cb){cb();return;}
-  setTimeout(cb,130);
+  list.forEach(function(p){put(p[0],p[1],true);});
+  if(list.length)await sleep(T_FALL+ANIM_STEP);
+  list.forEach(function(p){p[1].classList.remove('mv');});
 }
 function hasMove(){
   for(var r=0;r<ROWS;r++)for(var c=0;c<COLS;c++){
@@ -254,10 +297,26 @@ function hasMove(){
       if(a2&&b2&&a2.fi===o.fi&&b2.fi===o.fi)return true;
     }
   }
+  /* 交换一步能成也算有路 */
+  for(var rr=0;rr<ROWS;rr++)for(var cc=0;cc<COLS;cc++){
+    var t=board[rr][cc];
+    if(!t)continue;
+    var dirs=[[0,1],[1,0]];
+    for(var i=0;i<2;i++){
+      var nr=rr+dirs[i][0],nc=cc+dirs[i][1];
+      if(nr>=ROWS||nc>=COLS)continue;
+      var nb=board[nr][nc];
+      if(!nb)continue;
+      board[rr][cc]=nb;board[nr][nc]=t;
+      var ok=findGroup().length>=3;
+      board[rr][cc]=t;board[nr][nc]=nb;
+      if(ok)return true;
+    }
+  }
   return false;
 }
 function tap(r,c){
-  if(busy||over)return;
+  if(busy()||over)return;
   var o=board[r][c];
   if(!o)return;
   if(sel){
@@ -272,16 +331,28 @@ function tap(r,c){
       if(tmp){tmp.r=sel.r;tmp.c=sel.c;}
       a.r=r;a.c=c;
       grid[sel.r][sel.c].classList.remove('sel');
-      sel=null;busy=true;syncPos(function(){
-        if(refresh(false)){busy=false;return;}
-        var back=board[r][c],bk=board[sel.r]?board[sel.r][sel.c]:null;
-        var t2=board[r][c];
-        var t3=board[a.r]?board[a.r][a.c]:null;
-        board[a.r][a.c]=board[r][c];board[r][c]=board[sel.r][sel.c];board[sel.r][sel.c]=board[a.r][a.c];
-        var tt=board[r][c];if(tt){tt.r=r;tt.c=c;}
-        var tt2=board[a.r][a.c];if(tt2){tt2.r=a.r;tt2.c=a.c;}
-        var tt3=board[sel.r][sel.c];if(tt3){tt3.r=sel.r;tt3.c=sel.c;}
-        syncPos(function(){busy=false;});
+      sel=null;
+      put(a,grid[r][c],true);
+      if(tmp)put(tmp,grid[sel.r][sel.c],true);
+      var A={r:sel.r,c:sel.c},B={r:r,c:c};
+      enqueue(async function(){
+        await sleep(T_FALL);
+        grid[B.r][B.c].classList.remove('mv');
+        grid[A.r][A.c].classList.remove('mv');
+        if(findGroup().length>=3){
+          combo=0;
+          await resolveBoard(false);
+        }else{
+          var x=board[B.r][B.c],y=board[A.r][A.c];
+          board[B.r][B.c]=y;board[A.r][A.c]=x;
+          if(x){x.r=A.r;x.c=A.c;}
+          if(y){y.r=B.r;y.c=B.c;}
+          put(x,grid[A.r][A.c],true);
+          if(y)put(y,grid[B.r][B.c],true);
+          await sleep(T_FALL);
+          grid[A.r][A.c].classList.remove('mv');
+          grid[B.r][B.c].classList.remove('mv');
+        }
       });
       return;
     }
@@ -291,7 +362,6 @@ function tap(r,c){
   if(o){
     sel={r:r,c:c};
     grid[r][c].classList.add('sel');
-    /* 不再"点一下自身就消"：只允许主动交换相邻块来触发消除 */
   }
 }
 elBoard.addEventListener('click',function(e){
@@ -300,8 +370,13 @@ elBoard.addEventListener('click',function(e){
   tap(d._o.r,d._o.c);
 });
 function restart(){init();}
-window.addEventListener('resize',layout);
+var _rz=null;
+window.addEventListener('resize',function(){
+  clearTimeout(_rz);
+  _rz=setTimeout(function(){if(!busy())layout();},160);
+});
 init();
+
 </script>
 </body>
 </html>
