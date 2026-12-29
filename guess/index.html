@@ -18,7 +18,7 @@
   .stage .emo{filter:brightness(0) contrast(200%) blur(1px);transition:filter .2s}
   .stage.show .emo{filter:none}
   .stage .peek{position:absolute;bottom:6px;font-size:10px;opacity:.4;letter-spacing:1px}
-  .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:340px;width:100%;margin-top:14px}
+  .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:340px;width:100%;margin-top:14px;min-height:96px}
   .opt{padding:12px 6px;border-radius:12px;font-size:15px;text-align:center;cursor:pointer;
     background:rgba(255,180,84,.12);border:1px solid rgba(255,180,84,.35);transition:transform .1s}
   .opt:active{transform:scale(.95)}
@@ -43,28 +43,27 @@
   <div class="bar"><i id="prog"></i></div>
   <div class="score">第 <span id="lv">1</span>/<span id="lvMax">10</span> 关 · 答对 <span id="ok">0</span></div>
   <div class="done" id="doneList"></div>
-  <button class="btn" onclick="restart()">重新开始</button>
+  <button class="btn" id="btnRestart">重新开始</button>
   <div class="tip">👋 在微信中打开若加载异常，请点右上角「···」选择「在浏览器打开」</div>
 <script>
-/* 题库：24 种烤物，每局 10 关不重复（名字唯一，避免重复题） */
+/* 题库：24 种烤物，每局 10 关不重复 */
 var POOL=[
   {e:'🍢',n:'烤串'},{e:'🍗',n:'鸡腿'},{e:'🍖',n:'排骨'},{e:'🌽',n:'玉米'},
   {e:'🍆',n:'茄子'},{e:'🦑',n:'鱿鱼'},{e:'🍤',n:'大虾'},{e:'🍄',n:'香菇'},
   {e:'🥩',n:'牛肉'},{e:'🥓',n:'培根'},{e:'🍔',n:'汉堡'},{e:'🌭',n:'热狗'},
   {e:'🥞',n:'年糕'},{e:'🥔',n:'土豆'},{e:'🍠',n:'红薯'},{e:'🧅',n:'洋葱'},
   {e:'🫑',n:'青椒'},{e:'🍅',n:'番茄'},{e:'🥚',n:'鸡蛋'},{e:'🧈',n:'黄油'},
-  {e:'🦐',n:'虾'},{e:'🐟',n:'烤鱼'},{e:'🦪',n:'生蚝'},{e:'🌰',n:'板栗'}
+  {e:'🦐',n:'鲜虾'},{e:'🐟',n:'烤鱼'},{e:'🦪',n:'生蚝'},{e:'🌰',n:'板栗'}
 ];
 var MAX=10;
-var lv=1,ok=0,cur=null,lock=false,queue=[],history=[];
+var lv=1,ok=0,cur=null,lock=false,queue=[];
+/* 注意：不要用 history 当变量名，会和 window.history 冲突导致 push 报错、脚本中断 */
+var seen=[],started=false;
 
 function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
 
-/* 抽题：本局内不重复，题库抽完才允许循环 */
 function draw(){
-  if(queue.length===0){
-    queue=shuffle(POOL.slice());
-  }
+  if(queue.length===0)queue=shuffle(POOL.slice());
   return queue.pop();
 }
 
@@ -73,24 +72,35 @@ function next(){
     document.getElementById('info').textContent='🔥 全烤完啦，答对 '+ok+' 关！';
     document.getElementById('opts').innerHTML='';
     document.getElementById('prog').style.width='100%';
-    document.getElementById('doneList').textContent='本局出过：'+history.map(function(p){return p.e+p.n}).join(' ');
+    document.getElementById('doneList').textContent='本局出过：'+seen.map(function(p){return p.e+p.n}).join(' ');
+    lock=true;
     return;
   }
   lock=false;
   cur=draw();
-  history.push(cur);
+  seen.push(cur);
   document.getElementById('emo').textContent=cur.e;
   document.getElementById('stage').classList.remove('show');
   document.getElementById('lv').textContent=lv;
   document.getElementById('info').textContent='这是啥？';
   document.getElementById('prog').style.width=((lv-1)/MAX*100)+'%';
-  /* 三个干扰项：名字与答案不同（题库 n 唯一，故天然互不重复） */
   var other=shuffle(POOL.filter(function(p){return p.n!==cur.n})).slice(0,3);
   var list=shuffle(other.concat([cur]));
   var box=document.getElementById('opts');box.innerHTML='';
   list.forEach(function(p){
     var d=document.createElement('div');d.className='opt';d.textContent=p.n;
     d.onclick=function(){pick(d,p.n)};box.appendChild(d);
+  });
+  /* 兜底：选项一个都没渲染出来时自动补一次，避免"只有重新开始按钮" */
+  if(!box.children.length)renderFallback();
+}
+
+function renderFallback(){
+  var box=document.getElementById('opts');
+  if(!cur){cur=POOL[0];}
+  [cur.n,'烤串','鸡腿','玉米'].forEach(function(nm){
+    var d=document.createElement('div');d.className='opt';d.textContent=nm;
+    d.onclick=function(){pick(d,nm)};box.appendChild(d);
   });
 }
 
@@ -111,22 +121,35 @@ function pick(el,name){
   setTimeout(function(){lv++;next()},1100);
 }
 
-/* 点剪影偷看原形（不判对错，纯提示） */
 document.getElementById('stage').addEventListener('click',function(){
   if(!lock)this.classList.toggle('show');
 });
 
 function restart(){
-  lv=1;ok=0;queue=[];history=[];
+  lv=1;ok=0;queue=[];seen=[];cur=null;lock=false;
   document.getElementById('ok').textContent='0';
   document.getElementById('doneList').textContent='';
   document.getElementById('lvMax').textContent=MAX;
   next();
 }
+document.getElementById('btnRestart').addEventListener('click',restart);
 document.getElementById('lvMax').textContent=MAX;
-next();
+
+/* 自动开局 + 多重兜底，保证进来一定有选项 */
+function boot(){
+  if(started)return;
+  started=true;
+  try{restart();}catch(e){
+    document.getElementById('info').textContent='点「重新开始」开始游戏';
+  }
+  if(!document.getElementById('opts').children.length){
+    document.getElementById('info').textContent='点「重新开始」开始游戏';
+  }
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);
+else boot();
+window.addEventListener('load',function(){if(!document.getElementById('opts').children.length)restart();});
+window.addEventListener('pageshow',function(){if(!document.getElementById('opts').children.length)restart();});
 </script>
-<div id="dbg" style="position:fixed;left:6px;bottom:6px;font:11px/1.4 monospace;color:#7fffa0;background:rgba(0,0,0,.6);padding:3px 6px;border-radius:4px;display:none;white-space:pre;z-index:9"></div>
-<script>(function(){if(/[?&]debug\b/.test(location.search)){var d=document.getElementById("dbg");d.style.display="block";var t=0;setInterval(function(){t++;d.textContent="page="+document.title+" alive="+t+"s raf="+(typeof rafId!=="undefined"&&rafId?"Y":"-")+" run="+(typeof running!=="undefined"?running:"-")+" items="+(typeof items!=="undefined"&&items?items.length:"-")},500);}})();</script>
 </body>
 </html>
