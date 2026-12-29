@@ -111,7 +111,7 @@ function init(){
     }
   }
   layout();
-  while(findGroup().length===0)shuffleBoard();
+  while(findGroup().length>0)shuffleBoard();
 }
 function place(r,c,fi){
   var o={r:r,c:c,fi:fi,dead:false};
@@ -173,11 +173,12 @@ function showToast(fi,text,big){
   clearTimeout(elToast._t);
   elToast._t=setTimeout(function(){elToast.className='';},900);
 }
-function refresh(){
+function refresh(auto){
   var g=findGroup();
   if(g.length>=3){
     var fi=board[g[0].r][g[0].c].fi;
-    combo++;
+    /* 只有玩家主动交换造成的消除才算连烤；掉落引起的自动连锁不再叠 combo */
+    if(auto)combo=1;else combo++;
     if(combo>1)showToast(fi,'连烤 x'+combo,true);
     g.forEach(function(o){
       o.dead=true;
@@ -219,7 +220,7 @@ function drop(){
     }
   }
   syncPos(function(){
-    if(refresh())return;
+    if(refresh(true))return;
     if(!hasMove()){
       showToast(0,'无解，重排中…',true);
       setTimeout(function(){shuffleBoard();if(!hasMove())init();},500);
@@ -272,7 +273,7 @@ function tap(r,c){
       a.r=r;a.c=c;
       grid[sel.r][sel.c].classList.remove('sel');
       sel=null;busy=true;syncPos(function(){
-        if(refresh()){busy=false;return;}
+        if(refresh(false)){busy=false;return;}
         var back=board[r][c],bk=board[sel.r]?board[sel.r][sel.c]:null;
         var t2=board[r][c];
         var t3=board[a.r]?board[a.r][a.c]:null;
@@ -290,10 +291,7 @@ function tap(r,c){
   if(o){
     sel={r:r,c:c};
     grid[r][c].classList.add('sel');
-    var g=groupOf(o);
-    if(g.length>=3){
-      setTimeout(function(){if(sel&&sel.r===r&&sel.c===c){grid[r][c].classList.remove('sel');sel=null;refresh();}},120);
-    }
+    /* 不再"点一下自身就消"：只允许主动交换相邻块来触发消除 */
   }
 }
 elBoard.addEventListener('click',function(e){
