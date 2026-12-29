@@ -61,7 +61,7 @@ h1{font-size:20px;margin:4px 0 2px;color:#ffcf8b;text-shadow:0 2px 0 #6b3d16}
     <button class="btn" onclick="start()">再来一局</button>
   </div>
 </div>
-<div class="tip">电脑：←→ 或鼠标移动　手机：手指滑动</div>
+<div class="tip" id="tip">🔥 游戏已自动开始，食材马上掉落…　电脑：←→ 或鼠标移动　手机：手指滑动</div>
 <a class="home" href="../">← 返回游戏大厅</a>
 
 <script>
@@ -75,29 +75,48 @@ document.getElementById('best').textContent=best;
 document.getElementById('maxmiss').textContent=MAXMISS;
 
 function size(){
-  W=wrap.clientWidth;H=wrap.clientHeight;
+  W=wrap.clientWidth||wrap.offsetWidth||0;
+  H=wrap.clientHeight||wrap.offsetHeight||0;
+  if(!W)W=340;
+  if(!H)H=420;
   panX=W/2;paint();
 }
 function paint(){pan.style.left=(panX-PANW/2)+'px';}
 
+var rafId=0;
 function start(){
   size();
+  if(!W||W<10){W=wrap.offsetWidth||340;}
+  if(!H||H<10){H=wrap.offsetHeight||420;}
   items.forEach(function(i){if(i.el.parentNode)wrap.removeChild(i.el);});
-  items=[];score=0;miss=0;speedUp=1;spawnT=0;last=0;running=true;
+  items=[];score=0;miss=0;speedUp=1;running=true;
+  spawnT=0.01;last=0;
   document.getElementById('score').textContent='0';
   document.getElementById('miss').textContent='0';
   document.getElementById('over').style.display='none';
-  if(!timer){timer=1;requestAnimationFrame(loop);}
+  if(rafId)cancelAnimationFrame(rafId);
+  rafId=requestAnimationFrame(loop);
 }
-var timer=0;
 function loop(t){
-  if(!running){timer=0;return;}
+  rafId=0;
+  if(!running)return;
   if(!last)last=t;
   var dt=(t-last)/1000;last=t;
-  if(dt>0.05)dt=0.05;
+  if(!(dt>=0))dt=0;
+  if(dt>0.1)dt=0.1;
   update(dt);
-  requestAnimationFrame(loop);
+  rafId=requestAnimationFrame(loop);
 }
+/* 页面切后台/锁屏再回来时，rAF 时间戳会跳变，重置基准并立刻补一个食材 */
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden){last=0;return;}
+  if(!running){start();return;}
+  last=0;spawnT=Math.min(spawnT,0.01);size();
+  if(!rafId)rafId=requestAnimationFrame(loop);
+});
+window.addEventListener('focus',function(){
+  if(running){last=0;if(!rafId)rafId=requestAnimationFrame(loop);}
+});
 function update(dt){
   spawnT-=dt;
   var gap=Math.max(0.42,0.95-speedUp*0.05);
@@ -143,7 +162,9 @@ function spawn(){
   var fs=bad?26:28+Math.floor(Math.random()*8);
   el.style.fontSize=fs+'px';
   wrap.appendChild(el);
-  items.push({el:el,x:18+Math.random()*(W-36),y:-30,
+  var minX=20,maxX=(W>60?W-20:320);
+  if(maxX<minX)maxX=minX;
+  items.push({el:el,x:minX+Math.random()*(maxX-minX),y:-30,
     v:(bad?2.2:2.0)+Math.random()*1.8+speedUp*0.12,bad:bad});
 }
 function flash(c){
@@ -180,6 +201,29 @@ document.addEventListener('keydown',function(e){
 });
 window.addEventListener('resize',size);
 size();
+/* === 自动开局：页面加载完成即开始，不依赖任何点击 === */
+function boot(){ if(!running){ try{start();}catch(e){} } }
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);
+else boot();
+window.addEventListener('load',boot);
+window.addEventListener('pageshow',boot);
+/* 老浏览器/特殊容器兜底：前 3 秒反复确认循环真的在跑 */
+var __bootTry=0;
+var __bootTimer=setInterval(function(){
+  __bootTry++;
+  if(running && (!rafId || items.length>0 || __bootTry>6)){clearInterval(__bootTimer);return;}
+  if(__bootTry>12){clearInterval(__bootTimer);return;}
+  boot();
+},250);
+/* 调试入口：地址栏后加 ?debug 可在左下角看到实时状态 */
+if(/[?&]debug/.test(location.search)){
+  var d=document.createElement('div');
+  d.style.cssText='position:fixed;left:6px;bottom:6px;z-index:99;font:11px monospace;color:#0f0;background:rgba(0,0,0,.6);padding:3px 6px;border-radius:4px;pointer-events:none';
+  document.body.appendChild(d);
+  setInterval(function(){d.textContent='run='+running+' items='+items.length+' raf='+(rafId?'Y':'N')+' W='+W+' H='+H+' t='+Date.now()%100000;},200);
+}
 </script>
+<div id="dbg" style="position:fixed;left:6px;bottom:6px;font:11px/1.4 monospace;color:#7fffa0;background:rgba(0,0,0,.6);padding:3px 6px;border-radius:4px;display:none;white-space:pre;z-index:9"></div>
+<script>(function(){if(/[?&]debug\b/.test(location.search)){var d=document.getElementById("dbg");d.style.display="block";var t=0;setInterval(function(){t++;d.textContent="page="+document.title+" alive="+t+"s raf="+(typeof rafId!=="undefined"&&rafId?"Y":"-")+" run="+(typeof running!=="undefined"?running:"-")+" items="+(typeof items!=="undefined"&&items?items.length:"-")},500);}})();</script>
 </body>
 </html>
