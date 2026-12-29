@@ -13,11 +13,13 @@ h1{font-size:19px;margin:6px 0 4px;color:#ffb454}
 .tip{font-size:11px;opacity:.55;margin-bottom:8px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;max-width:330px;aspect-ratio:1}
 .hole{background:radial-gradient(ellipse at 50% 60%,#3a2b20 0%,#2b2018 70%);border:2px solid #4a3828;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:44px;position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;cursor:pointer}
-.hole::after{content:"";position:absolute;left:10%;right:10%;bottom:8%;height:26%;background:#160f0a;border-radius:50%}
-.hole .m{position:relative;z-index:2;transform:translateY(60px);transition:transform .12s}
-.hole.up .m{transform:translateY(6px)}
-.hole.bad .m{transform:translateY(6px)}
-.pop{position:absolute;z-index:5;font-size:16px;font-weight:bold;color:#ffd166;pointer-events:none;animation:fly .6s forwards}
+.hole::after{content:"";position:absolute;left:8%;right:8%;bottom:6%;height:30%;background:#160f0a;border-radius:50%}
+.hole .m{position:relative;z-index:3;transform:translateY(64px);transition:transform .13s ease-out;
+  display:block;width:100%;text-align:center;line-height:1}
+/* 冒头高度收一点，头顶不露白边（不再顶到格子边缘） */
+.hole.up .m{transform:translateY(14px)}
+.hole.bad .m{transform:translateY(14px)}
+.pop{position:absolute;z-index:6;font-size:16px;font-weight:bold;color:#ffd166;pointer-events:none;animation:fly .6s forwards}
 @keyframes fly{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-30px)}}
 .over{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;z-index:9}
 .over.on{display:flex}
@@ -85,37 +87,6 @@ function over(){
   document.getElementById('over').classList.add('on');
 }
 start();
-
-var __paused=false,__left0=0,__hooked=false;
-function __resume(){
-  if(!run){ if(spawn){} return; }
-  var wasHidden=document.hidden;
-  if(wasHidden){__paused=true;}
-  else if(__paused){
-    __paused=false;
-    clearInterval(timer);clearInterval(spawn);
-    spawn=setInterval(function(){if(Math.random()<0.8)pop()},620);
-    timer=setInterval(function(){left--;if(left<=0)over()},1000);
-    holes.forEach(function(o){ if(o.up){down(o,true);} });
-  }
-}
-
-/* === 后台恢复补丁：切后台/锁屏回来后重启计时，避免游戏冻住 === */
-(function(){
-  function onHide(){}
-  function onShow(){
-    try{
-      if(typeof __resume==='function'){ __resume(); }
-    }catch(e){}
-  }
-  document.addEventListener('visibilitychange',function(){
-    if(document.hidden){onHide();}else{onShow();}
-  });
-  window.addEventListener('focus',onShow);
-})();
-/* === 补丁结束 === */
 </script>
-<div id="dbg" style="position:fixed;left:6px;bottom:6px;font:11px/1.4 monospace;color:#7fffa0;background:rgba(0,0,0,.6);padding:3px 6px;border-radius:4px;display:none;white-space:pre;z-index:9"></div>
-<script>(function(){if(/[?&]debug\b/.test(location.search)){var d=document.getElementById("dbg");d.style.display="block";var t=0;setInterval(function(){t++;d.textContent="page="+document.title+" alive="+t+"s raf="+(typeof rafId!=="undefined"&&rafId?"Y":"-")+" run="+(typeof running!=="undefined"?running:"-")+" items="+(typeof items!=="undefined"&&items?items.length:"-")},500);}})();</script>
 </body>
 </html>
