@@ -1,1 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>翻牌配对 · 烤串记忆</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:radial-gradient(120% 90% at 50% 0%,#3a2720 0%,#241813 55%,#170f0b 100%);
+  color:#ffe6c7;display:flex;flex-direction:column;align-items:center;
+  min-height:100%;padding:10px 8px 56px;overflow-x:hidden;
+}
+h1{font-size:20px;margin:4px 0 2px;color:#ffcf8b;text-shadow:0 2px 0 #6b3d16}
+.sub{font-size:12px;color:#c79b6e;margin-bottom:8px}
+.bar{display:flex;gap:14px;font-size:13px;margin-bottom:8px;flex-wrap:wrap;justify-content:center}
+.bar span b{color:#ffb454;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;max-width:400px}
+.card{
+  position:relative;aspect-ratio:1;border-radius:12px;cursor:pointer;
+  transform-style:preserve-3d;transition:transform .38s;
+}
+.card.flip{transform:rotateY(180deg)}
+.face{
+  position:absolute;inset:0;border-radius:12px;backface-visibility:hidden;
+  display:flex;align-items:center;justify-content:center;font-size:32px;
+  user-select:none;-webkit-user-select:none;
+}
+.front{
+  background:linear-gradient(145deg,#ffb454,#e2792c);
+  box-shadow:0 3px 0 #a2500f,inset 0 2px 6px rgba(255,255,255,.35);
+  font-size:26px;
+}
+.back{background:#fff7e8;transform:rotateY(180deg);box-shadow:0 2px 5px rgba(0,0,0,.35)}
+.card.gone{animation:burn .42s ease-in forwards;pointer-events:none;}
+@keyframes burn{
+  0%{transform:rotateY(180deg) scale(1);opacity:1;filter:brightness(1);}
+  35%{transform:rotateY(180deg) scale(1.18);opacity:1;filter:brightness(1.5);}
+  100%{transform:rotateY(180deg) scale(.2) translateY(-14px) rotate(18deg);opacity:0;filter:brightness(2.2);}
+}
+.face.smoke::after{content:'💨';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;opacity:.85;}
+/* 消除后原位留空槽：格子仍在，位置不被其他牌占用 */
+.card.done{visibility:hidden;pointer-events:none;}
+.slot{background:rgba(255,255,255,.05);border:1px dashed rgba(255,180,84,.22);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.35);}
+.tip{margin-top:10px;font-size:13px;color:#ffd98a;min-height:20px;text-align:center}
+.win{
+  margin-top:10px;padding:8px 16px;border-radius:20px;font-size:14px;
+  background:linear-gradient(90deg,#ffb454,#ff8c3b);color:#3a1e05;font-weight:700;
+  display:none;
+}
+.btn{
+  margin-top:10px;padding:8px 20px;border:0;border-radius:20px;font-size:14px;font-weight:700;
+  background:linear-gradient(90deg,#ffd07a,#ff9f43);color:#3a1e05;cursor:pointer;
+  box-shadow:0 3px 0 #b4670d;
+}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 #b4670d}
+.home{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:14px;
+  font-size:12px;color:#c79b6e;text-decoration:none;opacity:.75;
+}
+</style>
+</head>
+<body>
+<h1>🃏 翻牌配对</h1>
+<div class="sub">翻出相同的烤串，配对成功即消除</div>
+<div class="bar">
+  <span>步数 <b id="steps">0</b></span>
+  <span>配对 <b id="matched">0</b>/<b id="total">8</b></span>
+  <span>用时 <b id="time">0</b>s</span>
+</div>
+<div class="grid" id="grid"></div>
+<div class="tip" id="tip">点一张牌开始</div>
+<div class="win" id="win"></div>
+<button class="btn" onclick="restart()">再来一局</button>
+<a class="home" href="../">← 返回游戏大厅</a>
 
+<script>
+var FOODS=['🍢','🍗','🍖','🌽','🍆','🦑','🦐','🍄'];
+var grid=document.getElementById('grid');
+var steps=0,matched=0,first=null,lock=false,timer=null,sec=0,started=false;
+
+function shuffle(a){
+  for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}
+  return a;
+}
+function fmt(s){var m=Math.floor(s/60),r=s%60;return m>0?(m+'分'+(r<10?'0':'')+r+'秒'):(r+'秒');}
+
+function build(){
+  var arr=FOODS.concat(FOODS);
+  shuffle(arr);
+  grid.innerHTML='';
+  steps=0;matched=0;first=null;lock=false;sec=0;started=false;
+  document.getElementById('steps').textContent='0';
+  document.getElementById('matched').textContent='0';
+  document.getElementById('total').textContent=FOODS.length;
+  document.getElementById('time').textContent='0';
+  document.getElementById('tip').textContent='点一张牌开始';
+  document.getElementById('win').style.display='none';
+  if(timer){clearInterval(timer);timer=null;}
+  arr.forEach(function(f){
+    var c=document.createElement('div');
+    c.className='card';
+    c.dataset.f=f;
+    var fr=document.createElement('div');
+    fr.className='face front';fr.textContent='🍳';
+    var bk=document.createElement('div');
+    bk.className='face back';bk.textContent=f;
+    c.appendChild(fr);c.appendChild(bk);
+    c.addEventListener('click',function(){turn(c);});
+    grid.appendChild(c);
+  });
+}
+function turn(card){
+  if(lock||card.classList.contains('flip')||card.classList.contains('done'))return;
+  if(!started){started=true;timer=setInterval(function(){sec++;document.getElementById('time').textContent=fmt(sec);},1000);}
+  card.classList.add('flip');
+  if(!first){first=card;document.getElementById('tip').textContent='再翻一张';return;}
+  steps++;
+  document.getElementById('steps').textContent=steps;
+  if(first.dataset.f===card.dataset.f){
+    var a1=first,a2=card;first=null;
+    matched++;
+    document.getElementById('steps').textContent=steps;
+    document.getElementById('matched').textContent=matched;
+    document.getElementById('tip').textContent='✅ '+a1.dataset.f+' 烤好，消除！';
+    lock=true;
+    /* 配对成功：两张牌放大冒烟后消除（原位留空槽） */
+    setTimeout(function(){
+      a1.classList.add('gone');a2.classList.add('gone');
+      var b1=a1.querySelector('.back'),b2=a2.querySelector('.back');
+      if(b1)b1.classList.add('smoke');if(b2)b2.classList.add('smoke');
+    },160);
+    setTimeout(function(){
+      /* 只消除牌面，格子原位保留（不塌陷、不被其他牌占位置） */
+      a1.classList.remove('flip','gone');a1.classList.add('done','slot');
+      a2.classList.remove('flip','gone');a2.classList.add('done','slot');
+      lock=false;
+      if(matched===FOODS.length){
+        clearInterval(timer);
+        var w=document.getElementById('win');
+        w.textContent='🎉 全部烤好！用了 '+steps+' 步 · '+fmt(sec);
+        w.style.display='inline-block';
+        document.getElementById('tip').textContent='太厉害了，再来一局？';
+      }else{
+        document.getElementById('tip').textContent='继续翻牌';
+      }
+    },600);
+  }else{
+    lock=true;
+    document.getElementById('tip').textContent='不是一对，再想想';
+    var a=first;first=null;
+    setTimeout(function(){
+      a.classList.remove('flip');card.classList.remove('flip');
+      lock=false;
+      document.getElementById('tip').textContent='继续翻牌';
+    },720);
+  }
+}
+function restart(){build();}
+build();
+</script>
+</body>
+</html>
